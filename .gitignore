@@ -75,3 +75,11 @@ temp/
 
 # Excel samples for reference
 *.xlsx
+
+# Local AI assistant tooling (kept out of the repository)
+.agents/
+.claude/
+handoff/
+CLAUDE.md
+AGENTS.md
+skills-lock.json
