@@ -76,3 +76,7 @@ MVP en desarrollo.
 - `supabase/schema.sql` solo define políticas RLS para que cada usuario acceda a sus propias órdenes; el panel de administración necesita políticas adicionales para que un `admin` lea y complete órdenes de otros usuarios, y esas políticas no están en el archivo.
 - `schema.sql` incluye la función `create_work_order_transaction`, pero la aplicación ya no la usa: crea las órdenes con un `insert` directo.
 - El bucket `work-photos` es público: cualquier persona con la URL de una foto puede verla.
+
+## Licencia
+
+Código bajo licencia MIT: ver [`LICENSE`](./LICENSE).
