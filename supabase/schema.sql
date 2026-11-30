@@ -1,6 +1,6 @@
 -- ============================================================
 -- Esquema de Base de Datos — Plomería
--- Sincronizado con DB real (generado vía Supabase MCP)
+-- Matches the live database (checked against pg_policies / pg_proc on 2026-11-30)
 -- ============================================================
 
 -- 1. EXTENSIÓN DE UUID
@@ -97,10 +97,6 @@ CREATE POLICY "Órdenes: inserción propia"
   ON work_orders FOR INSERT
   WITH CHECK (auth.uid() = plumber_id);
 
-CREATE POLICY "Órdenes: actualización propia"
-  ON work_orders FOR UPDATE
-  USING (auth.uid() = plumber_id);
-
 CREATE POLICY "Órdenes: eliminación propia"
   ON work_orders FOR DELETE
   USING (auth.uid() = plumber_id);
@@ -181,21 +177,15 @@ CREATE TABLE work_order_items (
 
 ALTER TABLE work_order_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Items unificados: lectura según orden"
+CREATE POLICY "Items: lectura según orden"
   ON work_order_items FOR SELECT
   USING (EXISTS (
     SELECT 1 FROM work_orders WHERE id = work_order_id AND plumber_id = auth.uid()
   ));
 
-CREATE POLICY "Items unificados: inserción según orden"
+CREATE POLICY "Items: inserción según orden"
   ON work_order_items FOR INSERT
   WITH CHECK (EXISTS (
-    SELECT 1 FROM work_orders WHERE id = work_order_id AND plumber_id = auth.uid()
-  ));
-
-CREATE POLICY "Items unificados: eliminación según orden"
-  ON work_order_items FOR DELETE
-  USING (EXISTS (
     SELECT 1 FROM work_orders WHERE id = work_order_id AND plumber_id = auth.uid()
   ));
 
@@ -228,7 +218,85 @@ CREATE POLICY "Fotos: eliminación según orden"
     SELECT 1 FROM work_orders WHERE id = work_order_id AND plumber_id = auth.uid()
   ));
 
--- 8. BUCKET DE STORAGE para fotos
+-- 8. ACCESO DE ADMINISTRADORES
+-- Admins see and manage every order; workers keep the own-order policies above.
+-- Permissive policies are OR-ed, so these only widen access for role = 'admin'.
+CREATE OR REPLACE FUNCTION public.get_user_role()
+RETURNS TEXT
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+  SELECT role FROM profiles WHERE id = auth.uid();
+$$;
+
+CREATE POLICY "Perfil: admin puede leer todo"
+  ON profiles FOR SELECT
+  USING (public.get_user_role() = 'admin');
+
+CREATE POLICY "Workers view own orders, Admins view all"
+  ON work_orders FOR SELECT TO authenticated
+  USING (auth.uid() = plumber_id OR (SELECT role FROM profiles WHERE id = auth.uid()) = 'admin');
+
+CREATE POLICY "Órdenes: insertar propia"
+  ON work_orders FOR INSERT
+  WITH CHECK (auth.uid() = plumber_id);
+
+CREATE POLICY "Órdenes: worker actualiza propias, admin actualiza todas"
+  ON work_orders FOR UPDATE
+  USING (plumber_id = auth.uid() OR EXISTS (
+    SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'
+  ));
+
+CREATE POLICY "Admins can update any order"
+  ON work_orders FOR UPDATE TO authenticated
+  USING ((SELECT role FROM profiles WHERE id = auth.uid()) = 'admin')
+  WITH CHECK ((SELECT role FROM profiles WHERE id = auth.uid()) = 'admin');
+
+CREATE POLICY "Órdenes: admin todo"
+  ON work_orders FOR ALL
+  USING (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'));
+
+CREATE POLICY "Items: insertar propios"
+  ON work_order_items FOR INSERT
+  WITH CHECK (EXISTS (
+    SELECT 1 FROM work_orders WHERE id = work_order_id AND plumber_id = auth.uid()
+  ));
+
+CREATE POLICY "Items: worker lee propias, admin lee todas"
+  ON work_order_items FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM work_orders WHERE id = work_order_id AND (plumber_id = auth.uid() OR EXISTS (
+      SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'
+    ))
+  ));
+
+CREATE POLICY "Items: worker o admin pueden insertar"
+  ON work_order_items FOR INSERT
+  WITH CHECK (EXISTS (
+    SELECT 1 FROM work_orders WHERE id = work_order_id AND (plumber_id = auth.uid() OR EXISTS (
+      SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'
+    ))
+  ));
+
+CREATE POLICY "Items: worker elimina propias, admin elimina todas"
+  ON work_order_items FOR DELETE
+  USING (EXISTS (
+    SELECT 1 FROM work_orders WHERE id = work_order_id AND (plumber_id = auth.uid() OR EXISTS (
+      SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'
+    ))
+  ));
+
+CREATE POLICY "Items: admin todo"
+  ON work_order_items FOR ALL
+  USING (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'))
+  WITH CHECK (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'));
+
+CREATE POLICY "Fotos: admin todo"
+  ON work_order_photos FOR ALL
+  USING (EXISTS (SELECT 1 FROM profiles WHERE id = auth.uid() AND role = 'admin'));
+
+-- 9. BUCKET DE STORAGE para fotos
 -- Creado desde dashboard Supabase. Bucket: "work-photos" (público)
 -- Policies:
 --   SELECT: bucket_id = 'work-photos'
@@ -236,7 +304,7 @@ CREATE POLICY "Fotos: eliminación según orden"
 --   UPDATE: bucket_id = 'work-photos' AND auth.role() = 'authenticated'
 --   DELETE: bucket_id = 'work-photos' AND auth.role() = 'authenticated'
 
--- 9. TRIGGER: actualizar updated_at en work_orders
+-- 10. TRIGGER: actualizar updated_at en work_orders
 CREATE OR REPLACE FUNCTION update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -250,7 +318,7 @@ CREATE TRIGGER set_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION update_updated_at_column();
 
--- 10. TRIGGER: crear perfil automáticamente al registrarse
+-- 11. TRIGGER: crear perfil automáticamente al registrarse
 CREATE OR REPLACE FUNCTION handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -269,7 +337,7 @@ CREATE TRIGGER on_auth_user_created
   FOR EACH ROW
   EXECUTE FUNCTION handle_new_user();
 
--- 11. RPC: transacción atómica para crear orden + ítems
+-- 12. RPC: transacción atómica para crear orden + ítems
 CREATE OR REPLACE FUNCTION create_work_order_transaction(
   p_plumber_id UUID,
   p_location TEXT,
