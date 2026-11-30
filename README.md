@@ -26,7 +26,7 @@ Aplicación web para registrar órdenes de trabajo de plomería, con ítems de m
 
 Requisitos: Node.js 20 o superior y un proyecto de Supabase.
 
-1. Crear las tablas, políticas y funciones ejecutando `supabase/schema.sql` en el editor SQL de Supabase.
+1. Crear las tablas, políticas y funciones ejecutando `supabase/schema.sql` en el editor SQL de Supabase. En una base creada antes del 29/11/2026, ejecutar además `supabase/migrations/20261129_protect_roles_and_order_owner.sql`.
 2. Crear en Supabase Storage un bucket llamado `work-photos` (las políticas sugeridas están comentadas al final de `schema.sql`).
 3. Configurar las variables de entorno:
 
@@ -65,6 +65,7 @@ src/
 │   └── export-excel.ts  # generación de la planilla
 └── middleware.ts
 supabase/schema.sql      # esquema, políticas RLS, triggers y función RPC
+supabase/migrations/     # cambios para bases ya creadas
 ```
 
 ## Estado
