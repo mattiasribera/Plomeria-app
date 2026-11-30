@@ -32,10 +32,9 @@ export async function updateSession(request: NextRequest) {
   const isAdminRoute = request.nextUrl.pathname.startsWith("/admin");
 
   if (!user) {
-    const publicRoutes = ["/auth", "/"];
-    const isPublic = publicRoutes.some((r) =>
-      request.nextUrl.pathname.startsWith(r)
-    );
+    const { pathname } = request.nextUrl;
+    // "/" must match exactly: every path starts with "/".
+    const isPublic = pathname === "/" || pathname.startsWith("/auth");
     if (!isPublic || isAdminRoute) {
       const url = request.nextUrl.clone();
       url.pathname = "/auth/login";
