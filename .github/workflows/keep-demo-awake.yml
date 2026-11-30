@@ -1,0 +1,22 @@
+name: Keep demo awake
+
+# Supabase pauses free projects after a week without activity; a small query twice a week keeps
+# the public demo database running.
+on:
+  schedule:
+    - cron: "0 12 * * 1,4"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query the demo database
+        env:
+          URL: ${{ secrets.DEMO_SUPABASE_URL }}
+          KEY: ${{ secrets.DEMO_SUPABASE_ANON_KEY }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "$URL/rest/v1/profiles?select=id&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "HTTP $status"
+          test "$status" = 200

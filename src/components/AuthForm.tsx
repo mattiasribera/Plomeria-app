@@ -4,6 +4,7 @@ import { useSupabase } from "@/components/SupabaseProvider";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LogIn, UserPlus, Wrench } from "lucide-react";
+import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD } from "@/lib/demo";
 
 type Mode = "login" | "register";
 
@@ -35,24 +36,43 @@ export function AuthForm() {
         if (signUpError) throw signUpError;
         router.push("/auth/login?registered=true");
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) throw signInError;
-
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .single();
-
-        if (profile?.role === "admin") {
-          router.push("/admin");
-        } else {
-          router.push("/dashboard");
-        }
-        router.refresh();
+        await signIn(email, password);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error de autenticación");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function signIn(signInEmail: string, signInPassword: string) {
+    const { data: signInData, error: signInError } =
+      await supabase.auth.signInWithPassword({
+        email: signInEmail,
+        password: signInPassword,
+      });
+    if (signInError) throw signInError;
+
+    // Admins may read every profile, so the query must target the signed-in user.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", signInData.user.id)
+      .single();
+
+    if (profile?.role === "admin") {
+      router.push("/admin");
+    } else {
+      router.push("/dashboard");
+    }
+    router.refresh();
+  }
+
+  async function signInDemo(demoEmail: string) {
+    setError("");
+    setLoading(true);
+    try {
+      await signIn(demoEmail, DEMO_PASSWORD);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error de autenticación");
     } finally {
@@ -80,6 +100,33 @@ export function AuthForm() {
             ? "Accede a tus órdenes de trabajo"
             : "Crea tu cuenta de plomero"}
         </p>
+
+        {DEMO_MODE && mode === "login" && (
+          <section
+            aria-labelledby="demo-title"
+            className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4"
+          >
+            <h3 id="demo-title" className="text-sm font-semibold text-blue-800">
+              Demo: entra con un clic
+            </h3>
+            <p className="mt-1 text-xs text-blue-700">
+              Cuentas de prueba con datos inventados.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {DEMO_ACCOUNTS.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => signInDemo(account.email)}
+                  className="rounded-lg border border-blue-300 bg-white px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50"
+                >
+                  {account.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (

@@ -4,6 +4,10 @@ Aplicación web para registrar órdenes de trabajo de plomería, con ítems de m
 
 ![Pantalla de inicio de sesión](docs/screenshots/login.png)
 
+## Demo en vivo
+
+**https://plomeria-demo.vercel.app** — en el inicio de sesión, "Demo: entra con un clic" abre la cuenta de administradora o la de un plomero. Los datos son inventados; ver [`supabase/demo/`](./supabase/demo/README.md).
+
 ## Qué hace
 
 - **Autenticación** con Supabase Auth: registro, inicio de sesión y recuperación de contraseña por correo (`src/components/AuthForm.tsx`).
